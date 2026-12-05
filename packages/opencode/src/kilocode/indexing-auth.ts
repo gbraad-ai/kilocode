@@ -1,3 +1,6 @@
+import type { IndexingConfig } from "@kilocode/kilo-indexing/config"
+import { usesManagedKiloAccount } from "@opencode-ai/core/kilocode/managed-account-mode"
+
 type Auth = unknown
 
 type Env = {
@@ -14,6 +17,7 @@ export type KiloIndexingAuth = {
   apiKey?: string
   baseUrl?: string
   organizationId?: string
+  managed?: boolean
 }
 
 const providers = [
@@ -70,6 +74,7 @@ export function resolveKiloIndexingAuth(input: {
   auth?: Auth
   env?: Env
 }): KiloIndexingAuth {
+  if (usesManagedKiloAccount()) return { managed: true }
   const config = record(input.config)
   const options = record(record(config.provider).kilo)
   const provider = input.provider ?? record(input.provider)
@@ -97,18 +102,20 @@ export function resolveKiloIndexingAuth(input: {
 }
 
 export function hasKiloIndexingAuth(input: Parameters<typeof resolveKiloIndexingAuth>[0]): boolean {
-  return !!resolveKiloIndexingAuth(input).apiKey
+  const auth = resolveKiloIndexingAuth(input)
+  return !!(auth.apiKey || auth.managed)
 }
 
 export function shouldDefaultIndexingToKilo(indexing: unknown, auth: KiloIndexingAuth): boolean {
   const cfg = record(indexing)
-  if (cfg.provider !== undefined || !auth.apiKey) return false
+  if (cfg.provider !== undefined || !(auth.apiKey || auth.managed)) return false
   return !hasOtherProvider(cfg)
 }
 
-export function indexingWithKiloDefault(config: unknown, auth: KiloIndexingAuth) {
-  const cfg = record(config)
-  const indexing = cfg.indexing
+export function indexingWithKiloDefault(
+  indexing: IndexingConfig | undefined,
+  auth: KiloIndexingAuth,
+): IndexingConfig | undefined {
   if (!shouldDefaultIndexingToKilo(indexing, auth)) return indexing
-  return { ...record(indexing), provider: "kilo" }
+  return { ...indexing, provider: "kilo" }
 }

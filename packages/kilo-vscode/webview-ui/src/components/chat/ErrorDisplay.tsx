@@ -3,16 +3,19 @@ import { Card } from "@kilocode/kilo-ui/card"
 import { Collapsible } from "@kilocode/kilo-ui/collapsible"
 import { useDialog } from "@kilocode/kilo-ui/context/dialog"
 import { ErrorDetails } from "@kilocode/kilo-ui/error-details"
+import { Icon } from "@kilocode/kilo-ui/icon"
 import { Button } from "@kilocode/kilo-ui/button"
 import type { AssistantMessage } from "@kilocode/sdk/v2"
 import { useLanguage } from "../../context/language"
 import { useProvider } from "../../context/provider"
+import { useVSCode } from "../../context/vscode"
 import {
   unwrapError,
   parseAssistantError,
   parseProviderAuthError,
   isUnauthorizedPaidModelError,
   isUnauthorizedPromotionLimitError,
+  isSignedOutError,
 } from "../../utils/errorUtils"
 import ProviderConnectDialog from "../settings/ProviderConnectDialog"
 
@@ -25,6 +28,7 @@ export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
   const { t } = useLanguage()
   const dialog = useDialog()
   const provider = useProvider()
+  const vscode = useVSCode()
   const parsed = createMemo(() => parseAssistantError(props.error))
   const auth = createMemo(() => parseProviderAuthError(props.error))
   const authProvider = createMemo(() => {
@@ -46,6 +50,8 @@ export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
     )
   })
 
+  const kilo = () => provider.providers().kilo?.name ?? "Kilo Gateway"
+
   const errorText = createMemo(() => {
     const msg = props.error.data?.message
     if (typeof msg === "string") return unwrapError(msg)
@@ -62,8 +68,11 @@ export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
   return (
     <Switch
       fallback={
-        <Card variant="error" class="error-card">
-          {errorText()}
+        <Card variant="error" class="error-card" role="alert">
+          <div class="error-card-body">
+            <Icon name="warning" size="small" />
+            <div class="error-card-message">{errorText()}</div>
+          </div>
           <Collapsible variant="ghost">
             <Collapsible.Trigger class="error-details-trigger">
               <span>{t("error.details.show")}</span>
@@ -97,6 +106,18 @@ export const ErrorDisplay: Component<ErrorDisplayProps> = (props) => {
           <p data-slot="auth-prompt-description">{t("error.promotionLimit.description")}</p>
           <Button variant="primary" onClick={() => props.onLogin?.()}>
             {t("error.promotionLimit.action")}
+          </Button>
+        </div>
+      </Match>
+      <Match when={isSignedOutError(parsed())}>
+        <div data-component="auth-prompt">
+          <div data-slot="auth-prompt-header">
+            <span data-slot="auth-prompt-icon">↻</span>
+            <span data-slot="auth-prompt-title">{t("error.providerAuth.title", { provider: kilo() })}</span>
+          </div>
+          <p data-slot="auth-prompt-description">{t("error.providerAuth.description", { provider: kilo() })}</p>
+          <Button variant="primary" onClick={() => vscode.postMessage({ type: "openProfilePanel", login: true })}>
+            {t("common.signIn")}
           </Button>
         </div>
       </Match>
